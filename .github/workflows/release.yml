@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles dmg
+          - os: windows-latest
+            name: windows
+            rust_targets: ""
+            args: --bundles nsis,msi
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install frontend deps
+        working-directory: app
+        run: npm ci
+      - name: Build installers
+        working-directory: app
+        run: npm run tauri -- build ${{ matrix.args }} --config "{\"version\":\"${VERSION}\"}"
+      - name: Collect installers with stable names
+        run: |
+          mkdir -p out
+          if [ "${{ matrix.name }}" = "macos" ]; then
+            cp target/universal-apple-darwin/release/bundle/dmg/*.dmg out/Relocate-macOS-universal.dmg
+          else
+            cp target/release/bundle/nsis/*-setup.exe out/Relocate-Windows-x64-setup.exe
+            cp target/release/bundle/msi/*.msi       out/Relocate-Windows-x64.msi
+          fi
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: out
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${VERSION}" out/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Relocate v${VERSION}" \
+            --generate-notes \
+            --latest

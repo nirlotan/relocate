@@ -1,0 +1,16 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Relocate",
+        "width": 760,
+        "height": 600,
+        "minWidth": 640,
+        "minHeight": 520,
+        "dragDropEnabled": true,
+        "transparent": true
+      }
+    ]
+  }
+}

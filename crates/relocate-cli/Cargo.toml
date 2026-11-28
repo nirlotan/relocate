@@ -1,0 +1,17 @@
+[package]
+name = "relocate-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "relocate"
+path = "src/main.rs"
+
+[dependencies]
+relocate-core.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
+
+[dev-dependencies]
+tempfile = "3"

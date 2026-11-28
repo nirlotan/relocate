@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/relocate-core", "crates/relocate-cli", "app/src-tauri"]
+default-members = ["crates/relocate-core", "crates/relocate-cli", "app/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[workspace.dependencies]
+relocate-core = { path = "crates/relocate-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+thiserror = "2"

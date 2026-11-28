@@ -1,0 +1,21 @@
+[package]
+name = "relocate-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Relocate: move a code project and keep its AI chat history"
+
+[lib]
+name = "relocate_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+relocate-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-dialog = "2"
+window-vibrancy = "0.8"
