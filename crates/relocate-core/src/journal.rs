@@ -119,6 +119,19 @@ pub fn now() -> String {
     chrono::Local::now().to_rfc3339()
 }
 
+/// Flush a file's contents to disk by path.
+///
+/// Windows `FlushFileBuffers` needs a handle with write access, so a handle from
+/// `File::open` (read-only) fails there with "Access is denied". A read-only file
+/// cannot be opened for writing; it is skipped rather than failing the move.
+pub(crate) fn fsync_path(path: &Path) -> std::io::Result<()> {
+    match OpenOptions::new().write(true).open(path) {
+        Ok(f) => f.sync_all(),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp-relocate");
     {
@@ -184,7 +197,7 @@ impl Journal {
             .join("backup")
             .join(format!("{:05}-{}", self.backup_seq, name));
         fs::copy(original, &b)?;
-        File::open(&b)?.sync_all()?;
+        fsync_path(&b)?;
         Ok(Saved {
             original: original.to_path_buf(),
             backup: Some(b),
@@ -282,7 +295,7 @@ pub fn restore(saved: &Saved) -> Result<()> {
         Some(b) => {
             let tmp = saved.original.with_extension("relocate-restore");
             fs::copy(b, &tmp)?;
-            File::open(&tmp)?.sync_all()?;
+            fsync_path(&tmp)?;
             fs::rename(&tmp, &saved.original)?;
         }
         None => {

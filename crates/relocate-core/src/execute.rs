@@ -263,10 +263,12 @@ fn run_plan(env: &Env, plan: &Plan, run: &mut Run, copied: &mut bool) -> Result<
 fn write_atomic_like(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("relocate-tmp");
     fs::write(&tmp, bytes)?;
+    // flush before copying permissions: a read-only original would make the
+    // temp file unopenable for writing (and so unflushable) on Windows
+    crate::journal::fsync_path(&tmp)?;
     if let Ok(m) = fs::metadata(path) {
         fs::set_permissions(&tmp, m.permissions())?;
     }
-    fs::File::open(&tmp)?.sync_all()?;
     fs::rename(&tmp, path)?;
     Ok(())
 }
