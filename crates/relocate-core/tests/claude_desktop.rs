@@ -41,7 +41,7 @@ fn desktop_sessions_and_worktrees() {
             let other = read(&b.join(
                 "claude-code-sessions/acct/org/local_bbbbbbbb-0000-4000-8000-000000000002.json",
             ));
-            assert!(other.contains(&format!("{o}2")));
+            assert!(other.contains(&esc(&format!("{o}2"))));
             let gw = read(&b.join("git-worktrees.json"));
             assert!(
                 gw.contains(&format!("\t\t\t{}: 1764000000000", esc(&n))),

@@ -16,12 +16,15 @@ fn codex_rollouts_config_and_state_db() {
             assert!(r.contains(&format!("\"cwd\":{}", esc(&n))));
             assert!(r.contains(&format!("\"writable_roots\":[{}]", esc(&n))));
             assert!(
-                r.contains(&format!("\"cwd\":{}", esc(&format!("file://{n}/src")))),
+                r.contains(&format!(
+                    "\"cwd\":{}",
+                    esc(&format!("{}/src", plain_file_uri(&n)))
+                )),
                 "{r}"
             );
-            assert_eq!(r.contains(&format!("<cwd>{n}</cwd>")), deep);
+            assert_eq!(r.contains(&format!("<cwd>{}</cwd>", esc_inner(&n))), deep);
             let other = read(&h.join("sessions/2026/11/21/rollout-2026-11-21T10-00-00-0199bbbb-0000-7000-8000-000000000002.jsonl"));
-            assert!(other.contains(&format!("{o}2")));
+            assert!(other.contains(&esc(&format!("{o}2"))));
             let cfg = read(&h.join("config.toml"));
             assert!(cfg.starts_with("# Codex config\n"));
             let doc: toml_edit::DocumentMut = cfg.parse().unwrap();
@@ -49,7 +52,8 @@ fn codex_rollouts_config_and_state_db() {
                     "select sandbox_policy from threads where id like '0199%'"
                 ),
                 vec![format!(
-                    "{{\"type\":\"workspace-write\",\"writable_roots\":[\"{n}\"]}}"
+                    "{{\"type\":\"workspace-write\",\"writable_roots\":[{}]}}",
+                    esc(&n)
                 )]
             );
             assert_eq!(
