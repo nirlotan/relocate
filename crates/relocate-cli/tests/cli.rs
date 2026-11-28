@@ -29,11 +29,11 @@ fn plan_json_move_history_undo() {
         None => root,
     };
     let home = root.join("home");
-    let old = root.join("code/app");
-    let new = root.join("code/web");
+    let old = root.join("code").join("app");
+    let new = root.join("code").join("web");
     fs::create_dir_all(old.join("src")).unwrap();
     let o = old.to_string_lossy().to_string();
-    let pd = home.join(".claude/projects").join(enc(&o));
+    let pd = home.join(".claude").join("projects").join(enc(&o));
     fs::create_dir_all(&pd).unwrap();
     fs::write(
         pd.join("s.jsonl"),
@@ -112,7 +112,8 @@ fn plan_json_move_history_undo() {
     );
     assert!(new.join("src").is_dir() && !old.exists());
     assert!(home
-        .join(".claude/projects")
+        .join(".claude")
+        .join("projects")
         .join(enc(new.to_str().unwrap()))
         .is_dir());
     let hist = relocate(&home, &["history", "--json"]);
