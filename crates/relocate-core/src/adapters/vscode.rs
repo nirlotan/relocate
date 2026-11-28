@@ -112,11 +112,19 @@ fn read_ws(dir: &Path) -> Option<Ws> {
     Some(Ws::Other)
 }
 
-fn remote_path(uri: &str) -> Option<String> {
+fn remote_path(os: Os, uri: &str) -> Option<String> {
     // vscode-remote://ssh-remote%2Bhost/path → /path
+    // (Windows: vscode-remote://ssh-remote%2Bhost/c%3A/Users/x → c:\Users\x)
     let rest = uri.split_once("://")?.1;
-    let path = &rest[rest.find('/')?..];
-    crate::paths::percent_decode(path)
+    let path = crate::paths::percent_decode(&rest[rest.find('/')?..])?;
+    if os == Os::Windows {
+        if let Some(p) = path.strip_prefix('/') {
+            if p.len() >= 2 && p.as_bytes()[1] == b':' {
+                return Some(crate::paths::normalize(os, p));
+            }
+        }
+    }
+    Some(path)
 }
 
 fn chat_count(dir: &Path) -> usize {
@@ -354,7 +362,7 @@ impl Adapter for VsCode {
                     }
                 }
                 Some(Ws::Folder(uri)) => {
-                    if remote_path(&uri).is_some_and(|p| map.matches(&p)) {
+                    if remote_path(env.os, &uri).is_some_and(|p| map.matches(&p)) {
                         b.warn(format!("Skipped: remote workspace {uri} (never touched)"));
                     }
                 }
@@ -438,6 +446,22 @@ mod tests {
         let ms = node_ms(1739086320, 54_628_170);
         assert_eq!((ms + 0.5).floor() as u128, 1739086320055);
         assert_eq!(ms.floor() as u128, 1739086320054);
+    }
+
+    #[test]
+    fn remote_paths() {
+        assert_eq!(
+            remote_path(Os::Mac, "vscode-remote://ssh-remote%2Bbox/a/b%20c").as_deref(),
+            Some("/a/b c")
+        );
+        assert_eq!(
+            remote_path(Os::Windows, "vscode-remote://ssh-remote%2Bbox/c%3A/Users/x").as_deref(),
+            Some(r"c:\Users\x")
+        );
+        assert_eq!(
+            remote_path(Os::Windows, "vscode-remote://ssh-remote%2Bbox/home/x").as_deref(),
+            Some("/home/x")
+        );
     }
 
     #[test]

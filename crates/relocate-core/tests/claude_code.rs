@@ -39,7 +39,7 @@ fn structured_move_roundtrip() {
             esc(&n)
         )));
         // structured mode leaves free text alone
-        assert!(t.contains(&format!("look at {o}/src/main.rs")));
+        assert!(t.contains(&esc(&format!("look at {o}/src/main.rs"))));
         // sibling path not touched, unparseable line kept
         assert!(t.contains(&format!("\"cwd\":{}", esc(&format!("{o}2")))));
         assert!(t.contains("this line is not json\n"));
@@ -71,7 +71,7 @@ fn deep_rewrites_free_text_and_memory() {
     roundtrip(&fx, &only("claude-code", true), |_| {
         let d = fx.home.join(".claude/projects").join(claude_encode(&n));
         let t = read(&d.join("11111111-1111-4111-8111-111111111111.jsonl"));
-        assert!(t.contains(&format!("look at {n}/src/main.rs")));
+        assert!(t.contains(&esc(&format!("look at {n}/src/main.rs"))));
         assert!(read(&d.join("memory/MEMORY.md")).contains(&n));
     });
 }

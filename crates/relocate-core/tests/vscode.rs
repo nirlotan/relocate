@@ -1,11 +1,15 @@
 mod common;
 use common::*;
-use relocate_core::adapters::vscode::{id_salt, workspace_id};
+use relocate_core::adapters::vscode::{fs_path_form, id_salt, workspace_id};
 use relocate_core::plan::ChangeKind;
 
+/// The id VS Code computes: md5 of the `fsPath` (lowercase drive letter on Windows).
 fn new_id(fx: &Fx) -> String {
     let meta = std::fs::metadata(&fx.new).unwrap();
-    workspace_id(&fx.new_s(), id_salt(fx.env.os, &meta))
+    workspace_id(
+        &fs_path_form(fx.env.os, &fx.new_s()),
+        id_salt(fx.env.os, &meta),
+    )
 }
 
 fn check_moved(fx: &Fx, deep: bool) {
@@ -40,7 +44,7 @@ fn check_moved(fx: &Fx, deep: bool) {
         assert_eq!(val["fsPath"], format!("{n}/src/main.rs").as_str());
         assert_eq!(val["external"], format!("{uri_n}/src/main.rs").as_str());
     } else {
-        assert!(chat.contains(&o) && !chat.contains(&n));
+        assert!(chat.contains(&esc_inner(&o)) && !chat.contains(&esc_inner(&n)));
     }
     let rec = query(
         &fx.env.vscode_shared_storage(),

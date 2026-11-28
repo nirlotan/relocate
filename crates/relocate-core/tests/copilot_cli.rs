@@ -23,7 +23,7 @@ fn copilot_session_state_db_and_permissions() {
                 format!("id: {sid}\ncwd: {n}\ngit_root: {n}\nclient_name: cli\nname: Fix the build\nuser_named: false\nsummary_count: 0\n")
             );
             let ev = read(&h.join("session-state").join(sid).join("events.jsonl"));
-            assert_eq!(ev.contains(&n), deep);
+            assert_eq!(ev.contains(&esc_inner(&n)), deep);
             let db = h.join("session-store.db");
             assert_eq!(
                 query(&db, "select cwd from sessions order by id"),

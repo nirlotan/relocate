@@ -160,6 +160,22 @@ pub fn esc(s: &str) -> String {
     serde_json::to_string(s).unwrap()
 }
 
+/// `esc` without the surrounding quotes: how `s` appears inside a JSON string.
+pub fn esc_inner(s: &str) -> String {
+    let e = esc(s);
+    e[1..e.len() - 1].to_string()
+}
+
+/// RFC 8089 `file://` URI as Rust's `url::Url::from_file_path` writes it
+/// (`file:///C:/Users/x` on Windows, `file:///Users/x` elsewhere), unencoded.
+pub fn plain_file_uri(p: &str) -> String {
+    if cfg!(windows) {
+        format!("file:///{}", p.replace('\\', "/"))
+    } else {
+        format!("file://{p}")
+    }
+}
+
 // ------------------------------------------------------------ fixtures
 
 pub fn claude_code_fixture(fx: &Fx) {
@@ -170,9 +186,9 @@ pub fn claude_code_fixture(fx: &Fx) {
     let sid = "11111111-1111-4111-8111-111111111111";
     let lines = [
         format!(
-            r#"{{"type":"user","cwd":{},"sessionId":"{sid}","message":{{"role":"user","content":"look at {}/src/main.rs"}}}}"#,
+            r#"{{"type":"user","cwd":{},"sessionId":"{sid}","message":{{"role":"user","content":{}}}}}"#,
             esc(&o),
-            o
+            esc(&format!("look at {o}/src/main.rs"))
         ),
         format!(
             r#"{{"type":"assistant","cwd":{},"message":{{"content":[{{"type":"tool_use","input":{{"file_path":{}}}}}]}}}}"#,
@@ -235,13 +251,14 @@ pub fn claude_desktop_fixture(fx: &Fx) {
     write(
         &sess.join("local_aaaaaaaa-0000-4000-8000-000000000001.json"),
         &format!(
-            r#"{{"sessionId":"local_aaaaaaaa-0000-4000-8000-000000000001","cwd":{},"originCwd":{},"folderPlace":{{"cwd":{},"realPath":{}}},"gitAnchors":[{{"gitRoot":{},"commonDir":{}}}],"cliSessionId":"11111111-1111-4111-8111-111111111111","title":"Fix {o} build","shellFolders":[{}]}}"#,
+            r#"{{"sessionId":"local_aaaaaaaa-0000-4000-8000-000000000001","cwd":{},"originCwd":{},"folderPlace":{{"cwd":{},"realPath":{}}},"gitAnchors":[{{"gitRoot":{},"commonDir":{}}}],"cliSessionId":"11111111-1111-4111-8111-111111111111","title":{},"shellFolders":[{}]}}"#,
             esc(&o),
             esc(&o),
             esc(&o),
             esc(&o),
             esc(&o),
             esc(&format!("{o}/.git")),
+            esc(&format!("Fix {o} build")),
             esc(&format!("{o}/src"))
         ),
     );
@@ -282,7 +299,10 @@ pub fn codex_fixture(fx: &Fx) {
             esc(&o)
         ),
         format!(
-            r#"{{"timestamp":"2026-11-20T10:00:01.000Z","type":"response_item","payload":{{"type":"message","role":"user","content":[{{"type":"input_text","text":"<environment_context>\n  <cwd>{o}</cwd>\n</environment_context>"}}]}}}}"#
+            r#"{{"timestamp":"2026-11-20T10:00:01.000Z","type":"response_item","payload":{{"type":"message","role":"user","content":[{{"type":"input_text","text":{}}}]}}}}"#,
+            esc(&format!(
+                "<environment_context>\n  <cwd>{o}</cwd>\n</environment_context>"
+            ))
         ),
         format!(
             r#"{{"timestamp":"2026-11-20T10:00:02.000Z","type":"turn_context","payload":{{"cwd":{},"approval_policy":"on-request","sandbox_policy":{{"type":"workspace-write","writable_roots":[{}]}}}}}}"#,
@@ -291,7 +311,7 @@ pub fn codex_fixture(fx: &Fx) {
         ),
         format!(
             r#"{{"timestamp":"2026-11-20T10:00:03.000Z","type":"event_msg","payload":{{"type":"exec_command_begin","cwd":{}}}}}"#,
-            esc(&format!("file://{o}/src"))
+            esc(&format!("{}/src", plain_file_uri(&o)))
         ),
     ];
     let f = h
@@ -318,10 +338,11 @@ pub fn codex_fixture(fx: &Fx) {
         &format!(
             "CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, source TEXT NOT NULL, model_provider TEXT NOT NULL, cwd TEXT NOT NULL, title TEXT NOT NULL, sandbox_policy TEXT NOT NULL, approval_mode TEXT NOT NULL, tokens_used INTEGER NOT NULL DEFAULT 0, has_user_event INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, archived_at INTEGER, git_sha TEXT, git_branch TEXT, git_origin_url TEXT, first_user_message TEXT);
              CREATE TABLE project_roots (project_id TEXT NOT NULL, position INTEGER NOT NULL, path TEXT NOT NULL, PRIMARY KEY(project_id, position));
-             INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, sandbox_policy, approval_mode, first_user_message) VALUES ('{id}', '{rp}', 1, 2, 'cli', 'openai', '{o}', 'fix {o}/src', '{{\"type\":\"workspace-write\",\"writable_roots\":[\"{o}\"]}}', 'on-request', 'in {o} please');
+             INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, sandbox_policy, approval_mode, first_user_message) VALUES ('{id}', '{rp}', 1, 2, 'cli', 'openai', '{o}', 'fix {o}/src', '{{\"type\":\"workspace-write\",\"writable_roots\":[{eo}]}}', 'on-request', 'in {o} please');
              INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, sandbox_policy, approval_mode) VALUES ('other', 'x', 1, 2, 'cli', 'openai', '{o}2', 't', '{{}}', 'on-request');
              INSERT INTO project_roots VALUES ('p1', 0, '{o}');",
-            rp = Fx::s(&f)
+            rp = Fx::s(&f),
+            eo = esc(&o)
         ),
     );
 }
@@ -331,11 +352,11 @@ pub fn vscode_user(fx: &Fx) -> PathBuf {
 }
 
 pub fn vscode_fixture(fx: &Fx) -> PathBuf {
-    use relocate_core::adapters::vscode::{id_salt, workspace_id};
+    use relocate_core::adapters::vscode::{fs_path_form, id_salt, workspace_id};
     let o = fx.old_s();
     let user = vscode_user(fx);
     let meta = fs::metadata(&fx.old).unwrap();
-    let id = workspace_id(&o, id_salt(fx.env.os, &meta));
+    let id = workspace_id(&fs_path_form(fx.env.os, &o), id_salt(fx.env.os, &meta));
     let ws = user.join("workspaceStorage").join(&id);
     let uri = relocate_core::paths::to_file_uri(fx.env.os, &o);
     write(
@@ -343,7 +364,8 @@ pub fn vscode_fixture(fx: &Fx) -> PathBuf {
         &format!("{{\n  \"folder\": {}\n}}", esc(&uri)),
     );
     let chat = format!(
-        r#"{{"version":3,"sessionId":"c1","requests":[{{"message":{{"text":"edit {o}/src/main.rs"}},"variableData":{{"variables":[{{"value":{{"$mid":1,"path":{},"fsPath":{},"external":{},"scheme":"file"}}}}]}}}}]}}"#,
+        r#"{{"version":3,"sessionId":"c1","requests":[{{"message":{{"text":{}}},"variableData":{{"variables":[{{"value":{{"$mid":1,"path":{},"fsPath":{},"external":{},"scheme":"file"}}}}]}}}}]}}"#,
+        esc(&format!("edit {o}/src/main.rs")),
         esc(&format!("{o}/src/main.rs")),
         esc(&format!("{o}/src/main.rs")),
         esc(&format!("{uri}/src/main.rs"))
@@ -379,8 +401,8 @@ pub fn vscode_fixture(fx: &Fx) -> PathBuf {
             .join("fedcba9876543210fedcba9876543210")
             .join("workspace.json"),
         &format!(
-            "{{\n  \"folder\": \"vscode-remote://ssh-remote%2Bbox{}\"\n}}",
-            o
+            "{{\n  \"folder\": {}\n}}",
+            esc(&uri.replacen("file://", "vscode-remote://ssh-remote%2Bbox", 1))
         ),
     );
     let recents = format!(
