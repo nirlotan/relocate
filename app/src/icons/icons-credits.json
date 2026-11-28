@@ -1,0 +1,12 @@
+{
+  "note": "Product names and logos are trademarks of their owners. Used only to name the tools Relocate works with; no endorsement implied.",
+  "source": "https://github.com/gilbarbara/logos at commit d6960edc1b7309d392c76e40d3a320df7f9ff85c",
+  "licence": "CC0-1.0",
+  "files": {
+    "claude-code.svg": "Claude Code",
+    "claude-icon.svg": "Claude",
+    "codex.svg": "Codex",
+    "github-copilot.svg": "GitHub Copilot",
+    "visual-studio-code.svg": "Visual Studio Code"
+  }
+}

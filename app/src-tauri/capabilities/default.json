@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The only permissions the Relocate window gets: its own commands, event listening, window dragging and the native folder picker. No shell, no fs plugin, no remote URLs.",
+  "description": "The only permissions the Relocate window gets: its own commands, event listening, window dragging the native folder picker, and read-only path checks and folder-name completion for typed paths. No shell, no fs plugin, no remote URLs.",
   "windows": ["main"],
   "local": true,
   "permissions": [
@@ -18,6 +18,8 @@
     "allow-list-history",
     "allow-undo-check",
     "allow-undo",
-    "allow-reveal"
+    "allow-reveal",
+    "allow-inspect-path",
+    "allow-suggest-dirs"
   ]
 }

@@ -44,6 +44,20 @@ function plan(old: string, nw: string, blocked: boolean) {
   };
 }
 
+// a small fake folder tree for the path field
+const tree = [
+  `${home}/code`,
+  `${home}/code/tools`,
+  `${home}/code/tools/banking`,
+  `${home}/code/tools/relocate`,
+  `${home}/code/finance`,
+  `${home}/code/papers`,
+  `${home}/code/papers/dissertation`,
+  `${home}/Documents`,
+  `${home}/Desktop`,
+];
+const expand = (s: string) => s.trim().replace(/^~(?=$|\/)/, home);
+
 export function installMock() {
   mockWindows("main");
   let scans = 0;
@@ -59,6 +73,17 @@ export function installMock() {
         return plan(a.req.old, a.req.new, scans % 2 === 0);
       case "list_history":
         return [{ id: "20261128-101500-abc123", createdAt: new Date().toISOString(), status: "committed", old: `${home}/code/tools/banking`, new: `${home}/code/finance/banking`, mode: "move", changeCount: 12, adapters: [] }];
+      case "inspect_path": {
+        const p = expand(a.input).replace(/\/+$/, "") || "/";
+        const isDir = p === home || tree.includes(p);
+        return { path: p, absolute: p.startsWith("/"), exists: isDir, isDir };
+      }
+      case "suggest_dirs": {
+        const raw = expand(a.input);
+        const dir = raw.endsWith("/") ? raw.slice(0, -1) : raw.slice(0, raw.lastIndexOf("/"));
+        const pre = raw.endsWith("/") ? "" : raw.slice(raw.lastIndexOf("/") + 1).toLowerCase();
+        return tree.filter((t) => t.slice(0, t.lastIndexOf("/")) === dir && t.slice(t.lastIndexOf("/") + 1).toLowerCase().startsWith(pre));
+      }
       case "plugin:dialog|open":
         return `${home}/code/tools/banking`;
       default:

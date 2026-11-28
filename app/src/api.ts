@@ -106,6 +106,13 @@ export interface ScanRequest {
   ignoreRunning?: boolean;
 }
 
+export interface PathInfo {
+  path: string;
+  absolute: boolean;
+  exists: boolean;
+  isDir: boolean;
+}
+
 export const api = {
   platformInfo: () => invoke<PlatformInfo>("platform_info"),
   detectTools: () => invoke<ToolInfo[]>("detect_tools"),
@@ -117,6 +124,8 @@ export const api = {
   undo: (journalId: string, force: boolean) =>
     invoke<{ journalId: string; stepsReversed: number }>("undo", { journalId, force }),
   reveal: (path: string) => invoke<void>("reveal", { path }),
+  inspectPath: (input: string) => invoke<PathInfo>("inspect_path", { input }),
+  suggestDirs: (input: string) => invoke<string[]>("suggest_dirs", { input }),
 };
 
 export function errorText(e: unknown): string {

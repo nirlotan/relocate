@@ -11,6 +11,8 @@ fn main() {
             "undo_check",
             "undo",
             "reveal",
+            "inspect_path",
+            "suggest_dirs",
         ]),
     ))
     .expect("failed to run tauri-build");

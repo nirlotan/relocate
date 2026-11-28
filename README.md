@@ -37,6 +37,8 @@ session store to the new path.
 | 👀 **Shows a preview first** | Lists every change for each tool before anything is written. |
 | 🛟 **Backs up and can undo** | Backs up every touched file and journals each step. A failed move rolls back, and a finished move can be undone. |
 | 🩹 **Repairs manual moves** | If you already moved the folder yourself, Relocate fixes only the session stores. |
+| ⌨️ **Type, paste, or drop** | Drop a folder on the window or type its path: `~` works, Tab completes folder names, and the field shows at once whether the folder exists. |
+| 📌 **Remembers where you put things** | Your last "Move into" folder and recent projects come back the next time you open the app. |
 
 ## 🧩 Supported tools
 
@@ -198,4 +200,4 @@ Relocate is designed for Windows 10 and 11.
 
 ---
 
-<div align="center"><sub>Built with Rust 🦀 and Tauri. Design details are in <a href="docs/specs/2026-11-28-relocate-design.md">the spec</a>.</sub></div>
+<div align="center"><sub>Product names and logos are trademarks of their owners and are shown only to name the tools Relocate works with (logos: <a href="https://github.com/gilbarbara/logos">gilbarbara/logos</a>, CC0).<br>Built with Rust 🦀 and Tauri. Design details are in <a href="docs/specs/2026-11-28-relocate-design.md">the spec</a>.</sub></div>

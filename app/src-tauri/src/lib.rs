@@ -218,6 +218,106 @@ async fn reveal(path: String) -> Result<(), String> {
     .await
 }
 
+/// Home for expanding a typed `~`: the same home the rest of the app shows
+/// (`RELOCATE_HOME` when set), so `~` means one thing everywhere.
+fn user_home() -> Option<PathBuf> {
+    Some(env().home).filter(|h| !h.as_os_str().is_empty())
+}
+
+/// Expand a leading `~` and trim surrounding whitespace and quotes (paths
+/// pasted from a terminal or Explorer's "Copy as path" carry them).
+fn expand(input: &str) -> PathBuf {
+    expand_with(input, user_home().as_deref())
+}
+
+fn expand_with(input: &str, home: Option<&std::path::Path>) -> PathBuf {
+    let t = input.trim().trim_matches(|c| c == '"' || c == '\'');
+    if t == "~" {
+        return home
+            .map(|h| h.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from(t));
+    }
+    if let Some(rest) = t.strip_prefix("~/").or_else(|| t.strip_prefix("~\\")) {
+        if let Some(h) = home {
+            return h.join(rest);
+        }
+    }
+    PathBuf::from(t)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PathInfo {
+    /// Absolute path after `~` expansion, without a trailing separator.
+    path: String,
+    absolute: bool,
+    exists: bool,
+    is_dir: bool,
+}
+
+/// What a typed path points at, so the UI can validate as the user types.
+/// Read-only: it only stats the path.
+#[tauri::command]
+fn inspect_path(input: String) -> PathInfo {
+    let p = expand(&input);
+    let mut s = p.to_string_lossy().to_string();
+    while s.len() > 1 && (s.ends_with('/') || s.ends_with('\\')) && !s.ends_with(":\\") {
+        s.pop();
+    }
+    let meta = std::fs::metadata(&p).ok();
+    PathInfo {
+        absolute: p.is_absolute(),
+        exists: meta.is_some(),
+        is_dir: meta.map(|m| m.is_dir()).unwrap_or(false),
+        path: s,
+    }
+}
+
+/// Folder-name completions for a partly typed path: the subfolders of its
+/// parent whose names start with the last segment (case-insensitive). Hidden
+/// folders only when the segment starts with a dot. Read-only, at most 12.
+#[tauri::command]
+async fn suggest_dirs(input: String) -> Result<Vec<String>, String> {
+    blocking(move || Ok(suggest(&input, user_home().as_deref()))).await
+}
+
+fn suggest(input: &str, home: Option<&std::path::Path>) -> Vec<String> {
+    let raw = input.trim();
+    if raw.is_empty() {
+        return vec![];
+    }
+    let p = expand_with(raw, home);
+    let ends_with_sep = raw.ends_with('/') || raw.ends_with('\\');
+    let (dir, prefix) = if ends_with_sep {
+        (p.clone(), String::new())
+    } else {
+        match (p.parent(), p.file_name()) {
+            (Some(d), Some(f)) => (d.to_path_buf(), f.to_string_lossy().to_lowercase()),
+            _ => return vec![],
+        }
+    };
+    if !dir.is_absolute() {
+        return vec![];
+    }
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return vec![];
+    };
+    let mut out: Vec<String> = rd
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let lower = name.to_lowercase();
+            let hidden = name.starts_with('.');
+            (lower.starts_with(&prefix) && (!hidden || prefix.starts_with('.')))
+                .then(|| dir.join(&name).to_string_lossy().to_string())
+        })
+        .collect();
+    out.sort_by_key(|a| a.to_lowercase());
+    out.truncate(12);
+    out
+}
+
 /// macOS: sidebar vibrancy. Windows 11: Mica (Windows 10 returns an error and
 /// the frontend falls back to a solid background).
 fn apply_backdrop(window: &tauri::WebviewWindow) -> bool {
@@ -263,8 +363,71 @@ pub fn run() {
             list_history,
             undo_check,
             undo,
-            reveal
+            reveal,
+            inspect_path,
+            suggest_dirs
         ])
         .run(tauri::generate_context!())
         .expect("error while running Relocate");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expands_tilde_and_strips_quotes() {
+        let h = std::path::Path::new("/home/u");
+        assert_eq!(expand_with("~", Some(h)), PathBuf::from("/home/u"));
+        assert_eq!(
+            expand_with("~/code", Some(h)),
+            PathBuf::from("/home/u/code")
+        );
+        assert_eq!(
+            expand_with("  '/a b/c'  ", Some(h)),
+            PathBuf::from("/a b/c")
+        );
+        assert_eq!(expand_with("\"/x\"", Some(h)), PathBuf::from("/x"));
+        assert_eq!(expand_with("~other", Some(h)), PathBuf::from("~other"));
+    }
+
+    #[test]
+    fn suggests_matching_subfolders_only() {
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path();
+        for d in ["Banking", "backend", "code", ".hidden", ".config"] {
+            std::fs::create_dir(r.join(d)).unwrap();
+        }
+        std::fs::write(r.join("bank.txt"), "").unwrap();
+        let names = |v: Vec<String>| -> Vec<String> {
+            v.iter()
+                .map(|p| {
+                    PathBuf::from(p)
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .to_string()
+                })
+                .collect()
+        };
+        let base = r.to_string_lossy().to_string();
+        let sep = std::path::MAIN_SEPARATOR;
+        // case-insensitive prefix, folders only, sorted
+        assert_eq!(
+            names(suggest(&format!("{base}{sep}ba"), None)),
+            ["backend", "Banking"]
+        );
+        // trailing separator lists children, hidden ones left out
+        assert_eq!(
+            names(suggest(&format!("{base}{sep}"), None)),
+            ["backend", "Banking", "code"]
+        );
+        // a dot prefix shows hidden folders
+        assert_eq!(names(suggest(&format!("{base}{sep}.c"), None)), [".config"]);
+        // relative input and missing parents give nothing
+        assert!(suggest("code/ba", None).is_empty());
+        assert!(suggest(&format!("{base}{sep}nope{sep}x"), None).is_empty());
+        // ~ expands against the given home
+        assert_eq!(names(suggest("~/co", Some(r))), ["code"]);
+    }
 }
